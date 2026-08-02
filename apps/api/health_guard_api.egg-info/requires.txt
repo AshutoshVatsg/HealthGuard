@@ -1,0 +1,14 @@
+alembic>=1.14
+apscheduler<4,>=3.11
+fastapi>=0.115
+httpx>=0.28
+openai<3,>=2.0
+psycopg[binary]>=3.2
+pydantic-settings>=2.7
+sqlalchemy>=2.0
+uvicorn[standard]>=0.34
+
+[dev]
+pytest>=8.3
+pytest-cov>=6.0
+ruff>=0.9
