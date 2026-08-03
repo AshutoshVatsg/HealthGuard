@@ -9,6 +9,9 @@ export type Variant = {
   display_name: string;
   pack_quantity: string;
   pack_unit: string;
+  latest_unit_price: string | null;
+  latest_currency: string | null;
+  price_checked_at: string | null;
 };
 
 export type EquivalenceSet = { id: string; name: string; notes: string | null; approved_variants: Variant[] };
@@ -39,6 +42,7 @@ export type Supply = {
   agent_summary: string | null;
   configured_at: string | null;
   inventory_observed_at: string;
+  payment_deferred_until: string | null;
   estimated_quantity_on_hand: string;
   next_order_at: string;
   order_due: boolean;
@@ -51,6 +55,16 @@ export type Beneficiary = {
   name: string;
   relationship_label: string;
   is_active: boolean;
+  delivery_recipient: string | null;
+  delivery_email: string | null;
+  delivery_phone: string | null;
+  delivery_line1: string | null;
+  delivery_line2: string | null;
+  delivery_city: string | null;
+  delivery_region: string | null;
+  delivery_postal_code: string | null;
+  delivery_country: string;
+  has_delivery_address: boolean;
   supplies: Supply[];
 };
 
@@ -71,6 +85,8 @@ export type MerchantAuthorization = {
   health_guard_stop_after: string | null;
   mandate_valid_until: string | null;
   mandate_renews_at: string | null;
+  mandate_last_charge_at: string | null;
+  mandate_last_charge_status: string | null;
   mandate_synced_at: string | null;
 };
 
@@ -83,6 +99,14 @@ export type SupplyAutomationTiming = {
   reorder_threshold_at: string;
   next_automatic_check_at: string | null;
   state: "scheduled" | "paused" | "setup_required" | "scheduler_off" | string;
+  chargeable_price: string | null;
+  chargeable_currency: string | null;
+  price_checked_at: string | null;
+  merchant_name: string | null;
+  mandate_frequency: string | null;
+  next_payment_eligible_at: string | null;
+  payment_eligibility_state: "eligible" | "frequency_wait" | "cycle_sync_required" | "mandate_missing" | "mandate_inactive" | string;
+  payment_eligibility_message: string;
 };
 
 export type ProductSuggestion = {
@@ -142,7 +166,7 @@ export type AgentRun = {
   goal: string;
   state: string;
   status: string;
-  outcome: "wait" | "reorder" | "sandbox_settled" | "blocked" | null;
+  outcome: "wait" | "reorder" | "purchased" | "checkout_declined" | "frequency_wait" | "blocked" | null;
   explanation: string | null;
   policy_version: string;
   days_until_stockout: string;

@@ -19,7 +19,14 @@ from app.integrations.prava import (
     parse_prava_amount,
     parse_prava_timestamp,
 )
-from app.models import MandateEvent, MerchantAuthorization, User
+from app.models import (
+    ApprovedVariant,
+    MandateEvent,
+    MerchantAuthorization,
+    ProductEquivalenceSet,
+    Supply,
+    User,
+)
 from app.routers.setup import MERCHANTS, owned_merchant_authorization
 from app.schemas import (
     MandateActionRequest,
@@ -112,8 +119,37 @@ def apply_mandate(
     authorization.mandate_renews_at = parse_prava_timestamp(
         mandate_value(mandate, "renewsAt", "renews_at")
     )
+    last_charge = mandate_value(mandate, "lastCharge", "last_charge")
+    if isinstance(last_charge, dict):
+        last_charge_status = last_charge.get("status")
+        remote_charge_at = parse_prava_timestamp(last_charge.get("at"))
+        local_charge_at = authorization.mandate_last_charge_at
+        if (
+            remote_charge_at is not None
+            and (local_charge_at is None or remote_charge_at >= local_charge_at)
+        ):
+            authorization.mandate_last_charge_status = (
+                last_charge_status if isinstance(last_charge_status, str) else None
+            )
+            authorization.mandate_last_charge_at = remote_charge_at
     authorization.mandate_synced_at = datetime.now(UTC)
     return previous_status, returned_status
+
+
+def _mandate_snapshot(authorization: MerchantAuthorization) -> tuple[object, ...]:
+    """Every mandate field a caller can observe — deliberately excluding mandate_synced_at."""
+    return (
+        authorization.prava_mandate_id,
+        authorization.mandate_status,
+        authorization.mandate_approved_amount,
+        authorization.mandate_remaining_amount,
+        authorization.mandate_currency,
+        authorization.mandate_frequency,
+        authorization.mandate_valid_until,
+        authorization.mandate_renews_at,
+        authorization.mandate_last_charge_at,
+        authorization.mandate_last_charge_status,
+    )
 
 
 def handle_prava_error(error: Exception) -> HTTPException:
@@ -203,7 +239,17 @@ def create_setup_session(
     authorization.mandate_max_charges = max_charges
     authorization.health_guard_stop_after = valid_until
     authorization.mandate_renews_at = None
+    authorization.mandate_last_charge_at = None
+    authorization.mandate_last_charge_status = None
     authorization.mandate_synced_at = now
+    for supply in db.scalars(
+        select(Supply)
+        .join(Supply.equivalence_sets)
+        .join(ProductEquivalenceSet.approved_variants)
+        .where(ApprovedVariant.merchant_authorization_id == authorization.id)
+        .distinct()
+    ):
+        supply.payment_deferred_until = None
     add_event(
         db,
         authorization,
@@ -253,10 +299,17 @@ def sync_mandate(
         db.commit()
         db.refresh(authorization)
         return MerchantAuthorizationOut.model_validate(authorization)
+    # Snapshot before applying: an unchanged mandate must not touch the row. Writing
+    # mandate_synced_at on every poll bumps updated_at, which the realtime fingerprint watches,
+    # which pushes a refresh to every open tab — a sync/refresh feedback loop.
+    before = _mandate_snapshot(authorization)
     try:
         previous_status, resulting_status = apply_mandate(authorization, mandate)
     except PravaApiError as error:
         raise handle_prava_error(error) from error
+    if _mandate_snapshot(authorization) == before:
+        db.rollback()
+        return MerchantAuthorizationOut.model_validate(authorization)
     if previous_status != resulting_status:
         add_event(
             db,

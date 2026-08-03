@@ -29,3 +29,11 @@ __pycache__/
 # Agents
 .agents/
 .codex/
+
+# Generated build artifacts
+*.tsbuildinfo
+next-env.d.ts
+*.egg-info/
+
+
+docs/

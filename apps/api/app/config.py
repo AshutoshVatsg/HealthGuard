@@ -20,7 +20,12 @@ class Settings(BaseSettings):
     database_url: str = LOCAL_DATABASE_URL
     api_host: str = "0.0.0.0"
     api_port: int = 8000
+    # Comma-separated exact origins. In production this must include the deployed frontend, or the
+    # browser blocks every request to this API.
     cors_origins: str = "http://localhost:3000"
+    # Optional regex for dynamic origins — Vercel gives every preview deployment its own hostname,
+    # which cannot be enumerated ahead of time. Leave empty to allow only the exact list above.
+    cors_origin_regex: str | None = None
     scheduler_enabled: bool = False
     scheduler_interval_minutes: int = 60
     prava_api_key: str | None = None
@@ -28,6 +33,14 @@ class Settings(BaseSettings):
     prava_api_base_url: AnyHttpUrl = "https://sandbox.api.prava.space"
     health_guard_sandbox_settlement_enabled: bool = False
     health_guard_ucp_profile_url: AnyHttpUrl | None = None
+    # Which executor presents the one-time card at the merchant. "auto" prefers Prava's Browser
+    # Harness (CLI) and falls back to Playwright. Anything unavailable settles DECLINED, never
+    # APPROVED, so a misconfiguration can't be mistaken for a purchase.
+    # "playwright" drives the merchant's own checkout in-process with headless Chromium.
+    # "none" disables checkout entirely, so every charge settles DECLINED.
+    merchant_checkout_backend: str = "playwright"
+    # False opens a visible browser — useful for recording a demo of the decline.
+    checkout_headless: bool = True
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-5.6-terra"
     openai_reasoning_effort: str = "medium"
